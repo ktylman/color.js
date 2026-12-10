@@ -1,6 +1,6 @@
 {
 	"name": "colorjs.io",
-	"version": "0.6.1",
+	"version": "0.7.1",
 	"description": "Let’s get serious about color",
 	"files": [
 		"dist/",
@@ -12,7 +12,7 @@
 		".": {
 			"import": {
 				"types": "./types/index.d.ts",
-				"default": "./dist/color.js"
+				"default": "./src/index.js"
 			},
 			"require": {
 				"types": "./types/index.d.ts",
@@ -53,17 +53,19 @@
 	"types": "./types",
 	"type": "module",
 	"main": "./dist/color.cjs",
-	"module": "./dist/color.js",
+	"module": "./src/index.js",
 	"directories": {
 		"test": "tests"
 	},
 	"scripts": {
 		"test": "npx htest ./test",
-		"dtslint": "dtslint --expectOnly types",
-		"eslint": "eslint . --ext .js --ext .ts --ext .cjs",
-		"prettier": "prettier --cache **/*.{js,ts,cjs}",
-		"lint": "run-s build:space-accessors \"prettier -- --write src\" \"eslint -- --fix\" build:ts dtslint",
-		"lint:ci": "run-s build:space-accessors \"eslint -- --max-warnings 0\" build:ts dtslint",
+		"eslint": "eslint .",
+		"typecheck:types": "tsc --noEmit -p types/tsconfig.json",
+		"lint:types": "eslint types/test",
+		"test:types": "run-s build:ts typecheck:types lint:types",
+		"prettier": "prettier --cache \"**/*.{js,ts,cjs}\"",
+		"lint": "run-s build:space-accessors \"prettier -- --write src\" build:ts \"eslint -- --fix\" typecheck:types",
+		"lint:ci": "run-s build:space-accessors build:ts \"eslint -- --max-warnings 0\" typecheck:types",
 		"build:html": "npx @11ty/eleventy --config=_build/eleventy.js",
 		"watch:html": "npx @11ty/eleventy --config=_build/eleventy.js --serve",
 		"build:js": "rollup -c _build/rollup.config.js",
@@ -103,18 +105,19 @@
 		"@11ty/eleventy": "^3.0.0",
 		"@babel/core": "^7.24.0",
 		"@babel/preset-env": "^7.24.0",
-		"@definitelytyped/dtslint": "0.0.182",
+		"@eslint/js": "^9",
 		"@rollup/plugin-babel": "^6.0.4",
 		"@rollup/plugin-commonjs": "^25.0.7",
 		"@rollup/plugin-node-resolve": "^15.2.3",
-		"@rollup/plugin-terser": "^0.4.4",
 		"@typescript-eslint/eslint-plugin": "latest",
 		"@typescript-eslint/parser": "latest",
 		"acorn": "latest",
 		"brep": "^0.0.9",
 		"core-js": "^3.36.0",
-		"eslint": "latest",
+		"eslint": "^9",
+		"eslint-plugin-expect-type": "^0.6.2",
 		"htest.dev": ">=0.0.20",
+		"globals": "latest",
 		"mathjs": "^12.4.0",
 		"npm-run-all": "^4.1.5",
 		"prettier": "^3.4.2",
@@ -125,10 +128,13 @@
 		"rollup": "^4.12.0",
 		"typedoc": "^0.26.11",
 		"typedoc-plugin-rename-defaults": "^0.7.3",
-		"typescript": "^5.5.4"
+		"typescript": "^5.5.4",
+		"typescript-eslint": "latest"
 	},
 	"sideEffects": [
 		"./src/index.js",
-		"./src/spaces/index.js"
+		"./src/spaces/index.js",
+		"./src/CATs.js",
+		"./src/space-accessors.js"
 	]
 }

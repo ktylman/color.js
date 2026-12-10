@@ -119,6 +119,24 @@ export default {
 			],
 		},
 		{
+			name: "Does not gamut map HDR colors in Linear Rec. 2100",
+			data: { toSpace: "rec2100-linear" },
+			tests: [
+				{
+					args: ["color(rec2100-linear 0.5039 2.389 0.0447)"],
+					expect: "color(rec2100-linear 0.5039 2.389 0.0447)",
+				},
+				{
+					args: ["color(rec2100-linear 10 10 10)"],
+					expect: "color(rec2100-linear 10 10 10)",
+				},
+				{
+					args: ["color(display-p3 0 1.5 0)"],
+					expect: "color(rec2100-linear 0.5039 2.3894 0.0447)",
+				},
+			],
+		},
+		{
 			name: "P3 primaries to sRGB, Ray Trace algorithm",
 			data: { toSpace: "srgb-linear", method: "raytrace" },
 			tests: [
@@ -216,6 +234,60 @@ export default {
 				{
 					args: ["color(display-p3 1 0 0 / 0)"],
 					expect: "color(srgb-linear 1 0.0342 0.02168 / 0)",
+				},
+			],
+		},
+		{
+			name: "Very Small Ray Cases, Ray Trace algorithm",
+			data: { toSpace: "srgb", method: "raytrace"},
+			tests: [
+				{
+					args: ["oklch(0.95 0.08189384451629673 151.5)"],
+					expect: "rgb(77.852% 100% 82.867%)",
+				},
+				{
+					args: ["oklch(0.9921875 0.03125 195.75)"],
+					expect: "rgb(95.902% 100% 99.93%)",
+				},
+				{
+					args: ["oklch(0.9999999999990905 0.4 105.5)"],
+					expect: "rgb(100% 100% 100%)",
+				},
+				{
+					args: ["oklch(0.0001220703125 0.4 19.75)"],
+					expect: "rgb(0% 0% 0%)",
+				},
+				{
+					args: ["oklch(0.0000951210968196392 0.41658416169229895 328.082845620811)"],
+					expect: "rgb(0% 0% 0%)",
+				},
+			],
+		},
+		{
+			name: "Very Small Ray Cases, Ray Trace algorithm (P3)",
+			data: { toSpace: "p3", method: "raytrace"},
+			tests: [
+				{
+					args: ["oklch(0.95 0.09041434578382133 152.5)"],
+					expect: "color(display-p3 0.80821 1 0.83573)",
+				},
+				{
+						args: ["oklch(0.0001220703125 0.4 19.5)"],
+						expect: "color(display-p3 0 0 0)",
+				},
+			],
+		},
+		{
+			name: "Very Small Ray Cases, Ray Trace algorithm (Rec. 2020)",
+			data: { toSpace: "rec2020", method: "raytrace"},
+			tests: [
+				{
+					args: ["oklch(0.95 0.10357579481449558 156.5)"],
+					expect: "color(rec2020 0.84019 1 0.85044)",
+				},
+				{
+					args: ["oklch(0.0001220703125 0.4 17)"],
+					expect: "color(rec2020 0 0 0)",
 				},
 			],
 		},

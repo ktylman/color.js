@@ -7,6 +7,7 @@ import inGamut from "./inGamut.js";
 import to from "./to.js";
 import get from "./get.js";
 import oklab from "./spaces/oklab.js";
+import oklch from "./spaces/oklch.js";
 import set from "./set.js";
 import clone from "./clone.js";
 import getColor from "./getColor.js";
@@ -237,7 +238,7 @@ const COLORS = {
  * in `space`, and returned in `space`. Otherwise, it will be in gamut and
  * returned in the color space of `origin`.
  * @param {ColorTypes} origin
- * @param {{ space?: string | ColorSpace | undefined }} param1
+ * @param {{ space?: string | ColorSpace | undefined }} options
  * @returns {PlainColorObject}
  */
 export function toGamutCSS (origin, { space } = {}) {
@@ -251,13 +252,12 @@ export function toGamutCSS (origin, { space } = {}) {
 	}
 
 	space = ColorSpace.get(space);
-	const oklchSpace = ColorSpace.get("oklch");
 
 	if (space.isUnbounded) {
 		return to(origin, space);
 	}
 
-	const origin_OKLCH = to(origin, oklchSpace);
+	const origin_OKLCH = to(origin, oklch);
 	let L = origin_OKLCH.coords[0];
 
 	// return media white or black, if lightness is out of range
@@ -344,6 +344,8 @@ function raytrace_box (start, end, bmin = [0, 0, 0], bmax = [1, 1, 1]) {
 	let tfar = Infinity;
 	let tnear = -Infinity;
 	let direction = [];
+	let length = 0.0;
+	let magnitude = 0.0;
 
 	for (let i = 0; i < 3; i++) {
 		const a = start[i];
@@ -352,12 +354,13 @@ function raytrace_box (start, end, bmin = [0, 0, 0], bmax = [1, 1, 1]) {
 		const bn = bmin[i];
 		const bx = bmax[i];
 		direction.push(d);
+		length = Math.max(length, Math.abs(d));
+		magnitude = Math.max(magnitude, Math.abs(a), Math.abs(b));
 
 		// Non parallel cases
-		if (Math.abs(d) > 1e-12) {
-			const inv_d = 1 / d;
-			const t1 = (bn - a) * inv_d;
-			const t2 = (bx - a) * inv_d;
+		if (d !== 0) {
+			const t1 = (bn - a) / d;
+			const t2 = (bx - a) / d;
 			tnear = Math.max(Math.min(t1, t2), tnear);
 			tfar = Math.min(Math.max(t1, t2), tfar);
 		}
@@ -369,7 +372,9 @@ function raytrace_box (start, end, bmin = [0, 0, 0], bmax = [1, 1, 1]) {
 	}
 
 	// No hit
-	if (tnear > tfar || tfar < 0) {
+	// 64-bit uses a threshold of 1e-12
+	// 32-bit should use 1e-6
+	if (length <= magnitude * 1e-12 || tnear > tfar || tfar < 0) {
 		return [];
 	}
 
@@ -397,7 +402,7 @@ function raytrace_box (start, end, bmin = [0, 0, 0], bmax = [1, 1, 1]) {
  * it will be in gamut `space`, and returned in `space`. Otherwise,
  * it will be in gamut and returned in the color space of `origin`.
  * @param {ColorTypes} origin
- * @param {{ space?: string | ColorSpace | undefined }} param1
+ * @param {{ space?: string | ColorSpace | undefined }} options
  * @returns {PlainColorObject}
  */
 export function toGamutRayTrace (origin, { space } = {}) {
@@ -415,8 +420,7 @@ export function toGamutRayTrace (origin, { space } = {}) {
 	}
 
 	// Get the OkLCh coordinates.
-	const oklchSpace = ColorSpace.get("oklch");
-	let oklchOrigin = to(origin, oklchSpace);
+	let oklchOrigin = to(origin, oklch);
 	let [lightness, chroma, hue] = oklchOrigin.coords;
 
 	// Return white or black if color's lightness exceeds the SDR range.
@@ -454,7 +458,8 @@ export function toGamutRayTrace (origin, { space } = {}) {
 		mx = temp.coords[0];
 		max = /** @type {[number, number, number]} */ ([mx, mx, mx]);
 		space = lGamut;
-		mn = Object.values(space.coords)[0].range[0];
+		let linearCoord = Object.values(space.coords)[0];
+		mn = (linearCoord.range ?? linearCoord.refRange)[0];
 	}
 	let min = /** @type {[number, number, number]} */ ([mn, mn, mn]);
 	let rgbOrigin = to(oklchOrigin, space);
@@ -463,12 +468,17 @@ export function toGamutRayTrace (origin, { space } = {}) {
 		// If this were performed within a perceptual space like CAM16, which has achromatics that do not align
 		// with the RGB achromatic line, projecting the color onto the RGB achromatic line may be preferable,
 		// but since OkLCh's achromatics align with all CSS RGB spaces, just set chroma to zero.
-		let anchor = to({ space: oklchSpace, coords: [lightness, 0, hue] }, space).coords;
+		let anchor = to({ space: oklch, coords: [lightness, 0, hue] }, space).coords.map((coord, index) => {
+			return util.clamp(min[index], coord, max[index]);
+		});
 
 		// Calculate bounds to adjust the anchor closer to the gamut surface.
 		// We don't want to make the ray too short, so offset some amount from the low and high range.
-		const low = mn + 1e-6;
-		const high = mx - 1e-6;
+		// 1e-12 for 64 bit unit types and 1e-5 for 32 bit unit types. Previously, 1e-6 was recommended
+		// on 32 bit systems, but it is likely safer to use 1e-5 as noise from other math functions on
+		// 32 bit systems, depending on implementation, make it hard to handle rays that are too small.
+		const low = mn + 1e-12;
+		const high = mx - 1e-12;
 
 		// Cast a ray from the zero chroma color to the target color.
 		// Trace the line to the RGB cube edge and find where it intersects.
@@ -479,10 +489,10 @@ export function toGamutRayTrace (origin, { space } = {}) {
 				// For constant luminance, we correct the color by simply setting lightness and hue to
 				// match the original color. In a non constant luminance reduction, it is better to
 				// project the color onto the reduction path vector.
-				const oklch = to(rgbOrigin, oklchSpace);
-				oklch.coords[0] = lightness;
-				oklch.coords[2] = hue;
-				rgbOrigin = to(oklch, space);
+				const oklchColor = to(rgbOrigin, oklch);
+				oklchColor.coords[0] = lightness;
+				oklchColor.coords[2] = hue;
+				rgbOrigin = to(oklchColor, space);
 			}
 			// Cast a ray from the achromatic anchor to the RGB target and find the gamut intersection.
 			const intersection = raytrace_box(anchor, rgbOrigin.coords, min, max);
